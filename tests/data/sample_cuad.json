@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "title": "SampleContract",
+      "paragraphs": [
+        {
+          "context": "This agreement includes termination and payment terms.",
+          "qas": [
+            {
+              "id": "q1",
+              "question": "Termination clause",
+              "answers": [
+                {"text": "termination"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
