@@ -18,27 +18,6 @@ def test_plain_text_extraction():
     assert scanned is False
 
 
-def test_image_without_ocr_is_marked_scanned(monkeypatch):
-    monkeypatch.setattr(settings, "ocr_enabled", False)
-    text, engine, scanned = text_extraction.extract_text(_b64(b"\x89PNG..."), "image/png")
-    assert text == ""
-    assert engine == "ocr-disabled"
-    assert scanned is True
-
-
-def test_image_with_ocr(monkeypatch):
-    monkeypatch.setattr(settings, "ocr_enabled", True)
-    monkeypatch.setattr(
-        text_extraction,
-        "_extract_image_text",
-        lambda data: ("scanned invoice text", "tesseract", True),
-    )
-    text, engine, scanned = text_extraction.extract_text(_b64(b"img"), "image/jpeg")
-    assert text == "scanned invoice text"
-    assert engine == "tesseract"
-    assert scanned is True
-
-
 def test_pdf_ocr_fallback_for_scanned_pages(monkeypatch):
     """A scanned page (no digital text) is filled in by the OCR engine."""
     monkeypatch.setattr(settings, "ocr_enabled", True)

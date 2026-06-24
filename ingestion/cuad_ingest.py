@@ -1,9 +1,10 @@
 import argparse
 import json
 import os
+import re
 import uuid
 import time
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import httpx
 import psycopg
@@ -11,17 +12,38 @@ import psycopg
 from app.clause_splitter import split_into_clauses
 
 
-CLAUSE_TYPE_KEYWORDS: Dict[str, List[str]] = {
-    "CONFIDENTIALITY": ["confidential", "non-disclosure"],
-    "TERMINATION": ["termination", "terminate"],
-    "LIABILITY": ["liability", "limitation", "cap"],
-    "PAYMENT": ["payment", "fees", "pricing"],
-    "DATA_PROTECTION": ["data protection", "privacy", "gdpr"],
-    "FORCE_MAJEURE": ["force majeure", "act of god"],
-    "GOVERNING_LAW": ["governing law", "jurisdiction"],
-    "INTELLECTUAL_PROPERTY": ["intellectual property", "ip"],
-    "DISPUTE_RESOLUTION": ["arbitration", "dispute"],
+# Maps CUAD's 41 annotation categories onto the backend ClauseType enum (10 values).
+# Only categories with a clean mapping are ingested; metadata categories (Document Name,
+# Parties, dates, ...) and ones with no matching ClauseType are skipped so the reference
+# corpus stays correctly labelled. CUAD has no category for CONFIDENTIALITY,
+# DATA_PROTECTION or FORCE_MAJEURE, so those labels get no reference clauses.
+CUAD_CATEGORY_TO_LABEL: Dict[str, str] = {
+    "Governing Law": "GOVERNING_LAW",
+    "Uncapped Liability": "LIABILITY",
+    "Cap On Liability": "LIABILITY",
+    "Liquidated Damages": "LIABILITY",
+    "Termination For Convenience": "TERMINATION",
+    "Notice Period To Terminate Renewal": "TERMINATION",
+    "Post-Termination Services": "TERMINATION",
+    "Renewal Term": "TERMINATION",
+    "Ip Ownership Assignment": "INTELLECTUAL_PROPERTY",
+    "Joint Ip Ownership": "INTELLECTUAL_PROPERTY",
+    "License Grant": "INTELLECTUAL_PROPERTY",
+    "Non-Transferable License": "INTELLECTUAL_PROPERTY",
+    "Affiliate License-Licensor": "INTELLECTUAL_PROPERTY",
+    "Affiliate License-Licensee": "INTELLECTUAL_PROPERTY",
+    "Unlimited/All-You-Can-Eat-License": "INTELLECTUAL_PROPERTY",
+    "Irrevocable Or Perpetual License": "INTELLECTUAL_PROPERTY",
+    "Source Code Escrow": "INTELLECTUAL_PROPERTY",
+    "Revenue/Profit Sharing": "PAYMENT",
+    "Minimum Commitment": "PAYMENT",
+    "Price Restrictions": "PAYMENT",
+    "Most Favored Nation": "PAYMENT",
+    "Covenant Not To Sue": "DISPUTE_RESOLUTION",
 }
+
+# CUAD question format: '... related to "Governing Law" that should be reviewed ...'
+_CATEGORY_RE = re.compile(r'related to "([^"]+)"')
 
 
 def parse_args() -> argparse.Namespace:
@@ -42,30 +64,28 @@ def load_cuad(path: str) -> List[Dict]:
     return payload.get("data", [])
 
 
-def classify_clause_type(question: str) -> str:
-    lowered = question.lower()
-    for clause_type, keywords in CLAUSE_TYPE_KEYWORDS.items():
-        for keyword in keywords:
-            if keyword in lowered:
-                return clause_type
-    return "OTHER"
+def clause_type_for_question(question: str) -> Optional[str]:
+    match = _CATEGORY_RE.search(question)
+    if not match:
+        return None
+    return CUAD_CATEGORY_TO_LABEL.get(match.group(1))
 
 
 def extract_samples(data: List[Dict]) -> Iterable[Tuple[str, str, str]]:
     for entry in data:
         title = entry.get("title") or "unknown"
         for paragraph in entry.get("paragraphs", []):
-            context = paragraph.get("context", "")
             for qa in paragraph.get("qas", []):
-                question = qa.get("question", "")
-                clause_type = classify_clause_type(question)
-                answers = qa.get("answers", []) or []
-                if answers:
-                    for answer in answers:
-                        snippet = answer.get("text") or context
+                clause_type = clause_type_for_question(qa.get("question", ""))
+                if clause_type is None:
+                    # Metadata or a category without a clean ClauseType mapping.
+                    continue
+                # Only the annotated answer spans are real clauses of this type.
+                # (A category with no answers simply isn't present in this contract.)
+                for answer in qa.get("answers", []) or []:
+                    snippet = (answer.get("text") or "").strip()
+                    if snippet:
                         yield title, clause_type, snippet
-                else:
-                    yield title, clause_type, context
 
 
 def chunk_clauses(samples: Iterable[Tuple[str, str, str]], max_clauses: int) -> List[Tuple[str, str, str]]:

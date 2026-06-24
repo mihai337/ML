@@ -1,27 +1,6 @@
 from typing import List, Tuple
 
 
-RISK_KEYWORDS = {
-    "HIGH": [
-        "unlimited liability",
-        "no limitation of liability",
-        "no cap on liability",
-        "governing law of",
-    ],
-    "MEDIUM": [
-        "auto-renewal",
-        "automatic renewal",
-        "termination for convenience",
-        "indemnify",
-    ],
-}
-
-SUGGESTIONS = {
-    "HIGH": "Review this clause for risk exposure and consider negotiating a liability cap.",
-    "MEDIUM": "Consider adding safeguards or notice periods to reduce risk.",
-}
-
-
 def assess_clause(text: str) -> Tuple[str, List[str], List[str]]:
     lowered = text.lower()
     rationale: List[str] = []

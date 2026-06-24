@@ -1,5 +1,5 @@
 import base64
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 import io
 
 from app.config import settings
@@ -13,8 +13,6 @@ def extract_text(base64_content: str, mime_type: str) -> Tuple[str, str, bool]:
     data = _decode_base64(base64_content)
     if mime_type == "application/pdf":
         return _extract_pdf_text(data)
-    if mime_type.startswith("image/"):
-        return _extract_image_text(data)
     try:
         return data.decode("utf-8"), "utf-8", False
     except UnicodeDecodeError:
@@ -77,18 +75,3 @@ def _ocr_pdf_pages(data: bytes, page_indices: List[int]) -> Tuple[dict, str]:
             images[0], lang=settings.ocr_language
         ).strip()
     return results, "tesseract"
-
-
-def _extract_image_text(data: bytes) -> Tuple[str, str, bool]:
-    if not settings.ocr_enabled:
-        return "", "ocr-disabled", True
-
-    try:
-        import pytesseract
-        from PIL import Image
-    except ImportError:
-        return "", "ocr-missing", True
-
-    image = Image.open(io.BytesIO(data))
-    text = pytesseract.image_to_string(image, lang=settings.ocr_language).strip()
-    return text, "tesseract", True

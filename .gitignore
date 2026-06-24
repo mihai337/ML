@@ -1,2 +1,5 @@
 .venv/*
-*.pyc
+.pycache/*
+app/__pycache__/*
+ingestion/__pycache__/*
+tests/__pycache__/*

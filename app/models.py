@@ -13,9 +13,6 @@ CLAUSE_LABELS: Dict[str, str] = {
     "GOVERNING_LAW": "Governing law and jurisdiction",
     "INTELLECTUAL_PROPERTY": "IP ownership and licensing",
     "DISPUTE_RESOLUTION": "Dispute resolution and arbitration",
-    "INDEMNIFICATION": "Indemnification provisions",
-    "LIMITATION_OF_OBLIGATIONS": "Clauses limiting obligations or commitments",
-    "EXPENSES": "Expense reimbursement provisions",
     "OTHER": "Other clauses not covered",
 }
 
@@ -29,9 +26,6 @@ KEYWORD_HINTS: Dict[str, List[str]] = {
     "GOVERNING_LAW": ["governing law", "jurisdiction"],
     "INTELLECTUAL_PROPERTY": ["intellectual property", "ip ownership", "license"],
     "DISPUTE_RESOLUTION": ["dispute", "arbitration", "court"],
-    "INDEMNIFICATION": ["indemnify", "indemnification", "hold harmless", "defend"],
-    "LIMITATION_OF_OBLIGATIONS": ["not obligated", "no obligation", "limitation of obligation"],
-    "EXPENSES": ["expense", "reimburse", "reimbursement", "out-of-pocket"],
 }
 
 

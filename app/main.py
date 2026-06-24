@@ -127,7 +127,10 @@ def analyze_text_endpoint(request: MlAnalyzeRequest) -> MlAnalyzeResponse:
             MlClause(
                 type=classification.label,
                 title=f"{classification.label.title()} clause",
-                snippet=clause[:240],
+                # Full clause text (already bounded to max_clause_chars by the splitter).
+                # This field is what the backend embeds and feeds to the LLM, so truncating
+                # it here would strip the context the LLM needs.
+                snippet=clause,
                 confidence=classification.confidence,
                 riskLevel=risk_level,
             )
