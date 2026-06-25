@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
@@ -88,6 +89,59 @@ class LegalBertClassifier:
         return torch.softmax(scores, dim=0)
 
 
+class FineTunedClassifier:
+    """A Legal-BERT model fine-tuned on CUAD (see training/train_clause_classifier.py)."""
+
+    def __init__(self, model_path: str) -> None:
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+        self.tokenizer = AutoTokenizer.from_pretrained(model_path)
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        self.model.eval()
+        self.id2label = {int(k): v for k, v in self.model.config.id2label.items()}
+
+    def predict(self, text: str) -> LabelScore:
+        import torch
+
+        encoded = self.tokenizer(text, truncation=True, max_length=256, return_tensors="pt")
+        with torch.no_grad():
+            logits = self.model(**encoded).logits[0]
+        probs = torch.softmax(logits, dim=-1)
+        index = int(torch.argmax(probs).item())
+        return LabelScore(label=str(self.id2label[index]), confidence=float(probs[index].item()))
+
+
+class HybridClassifier:
+    """Combines a fine-tuned classifier (accurate on the clause types CUAD covers) with a
+    keyword router for the types it doesn't.
+
+    The fine-tuned model is trained only on the 6 CUAD clause types, so it is *confidently
+    wrong* on the others. Those remaining types have very distinctive keywords, so we route by
+    keyword first; otherwise we trust the fine-tuned model, and fall back to OTHER when even it
+    is unsure."""
+
+    # Clause types CUAD doesn't cover, matched by distinctive keywords.
+    UNCOVERED_KEYWORDS: Dict[str, List[str]] = {
+        "CONFIDENTIALITY": ["confidential", "non-disclosure", "nondisclosure", "nda"],
+        "DATA_PROTECTION": ["gdpr", "data protection", "personal data", "data processing", "privacy"],
+        "FORCE_MAJEURE": ["force majeure", "act of god"],
+    }
+
+    def __init__(self, primary, min_confidence: float) -> None:
+        self.primary = primary
+        self.min_confidence = min_confidence
+
+    def predict(self, text: str) -> LabelScore:
+        lowered = text.lower()
+        for label, keywords in self.UNCOVERED_KEYWORDS.items():
+            if any(keyword in lowered for keyword in keywords):
+                return LabelScore(label=label, confidence=0.75)
+        result = self.primary.predict(text)
+        if result.confidence < self.min_confidence:
+            return LabelScore(label="OTHER", confidence=result.confidence)
+        return result
+
+
 class SentenceEmbeddingModel:
     def __init__(self, model_name: str) -> None:
         from sentence_transformers import SentenceTransformer
@@ -109,6 +163,9 @@ class ModelHub:
             return self._classifier
         if settings.use_stub_models or not settings.zero_shot_enabled:
             self._classifier = StubClassifier()
+        elif settings.clause_classifier_path and os.path.isdir(settings.clause_classifier_path):
+            primary = FineTunedClassifier(settings.clause_classifier_path)
+            self._classifier = HybridClassifier(primary, settings.clause_classifier_min_confidence)
         else:
             self._classifier = LegalBertClassifier(settings.legal_bert_model)
         return self._classifier

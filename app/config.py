@@ -22,6 +22,10 @@ class Settings:
         self.max_clause_chars = int(os.getenv("ML_MAX_CLAUSE_CHARS", "1500"))
         self.legal_bert_model = os.getenv("ML_LEGAL_BERT_MODEL", "nlpaueb/legal-bert-base-uncased")
         self.embedding_model = os.getenv("ML_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+        # Path to a fine-tuned Legal-BERT clause classifier (see training/train_clause_classifier.py).
+        # When set, it's used as the primary classifier with the zero-shot model as fallback.
+        self.clause_classifier_path = os.getenv("ML_CLAUSE_CLASSIFIER_PATH", "")
+        self.clause_classifier_min_confidence = float(os.getenv("ML_CLAUSE_CLASSIFIER_MIN_CONFIDENCE", "0.5"))
 
 
 settings = Settings()
