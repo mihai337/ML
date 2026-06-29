@@ -29,12 +29,6 @@ class MlClause(BaseModel):
     riskLevel: str
 
 
-class MlSuggestion(BaseModel):
-    title: str
-    description: str
-    priority: str
-
-
 class MlModelMetadata(BaseModel):
     engine: str
     modelVersion: str
@@ -43,7 +37,6 @@ class MlModelMetadata(BaseModel):
 
 class MlAnalyzeResponse(BaseModel):
     detectedClauses: List[MlClause]
-    aiSuggestions: List[MlSuggestion]
     riskRationale: List[str]
     extractedText: str
     containsScannedPages: bool
@@ -89,13 +82,6 @@ def _classify_clause(text: str) -> LabelScore:
     return classifier.predict(text)
 
 
-def _build_suggestions(risk_suggestions: List[str]) -> List[MlSuggestion]:
-    return [
-        MlSuggestion(title="Risk mitigation", description=suggestion, priority="MEDIUM")
-        for suggestion in risk_suggestions
-    ]
-
-
 @app.post("/v1/ml/extract-text", response_model=MlExtractResponse)
 def extract_text_endpoint(request: MlAnalyzeRequest) -> MlExtractResponse:
     text, engine, contains_scanned_pages = extract_text(request.base64Content, request.mimeType)
@@ -116,13 +102,11 @@ def analyze_text_endpoint(request: MlAnalyzeRequest) -> MlAnalyzeResponse:
 
     detected_clauses: List[MlClause] = []
     rationale: List[str] = []
-    suggestions: List[str] = []
 
     for clause in clauses:
         classification = _classify_clause(clause)
-        risk_level, clause_rationale, clause_suggestions = assess_clause(clause)
+        risk_level, clause_rationale = assess_clause(clause)
         rationale.extend(clause_rationale)
-        suggestions.extend(clause_suggestions)
         detected_clauses.append(
             MlClause(
                 type=classification.label,
@@ -141,7 +125,6 @@ def analyze_text_endpoint(request: MlAnalyzeRequest) -> MlAnalyzeResponse:
 
     return MlAnalyzeResponse(
         detectedClauses=detected_clauses,
-        aiSuggestions=_build_suggestions(suggestions),
         riskRationale=rationale,
         extractedText=extracted_text,
         containsScannedPages=contains_scanned_pages,
